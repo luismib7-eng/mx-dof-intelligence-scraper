@@ -1,0 +1,54 @@
+{
+    "actorSpecification": 1,
+    "fields": {
+        "type": "object",
+        "properties": {
+            "dof_code": {"type": "string", "description": "DOF note code (codigo parameter of nota_detalle.php)"},
+            "publication_date": {"type": "string", "description": "DOF publication date, ISO 8601 UTC-6 (e.g. 2026-12-04T00:00:00-06:00)"},
+            "edition": {"type": "string", "enum": ["Matutina", "Vespertina"]},
+            "agency": {"type": ["string", "null"], "description": "Issuing Secretaría / organismo as printed in the DOF index"},
+            "title": {"type": "string"},
+            "summary": {"type": ["string", "null"], "description": "First substantive paragraph (max ~500 chars)"},
+            "markdown_content": {"type": ["string", "null"], "description": "Full body as clean Markdown; null if extractFullText=false or the note is PDF-only"},
+            "source_url": {"type": "string"},
+            "scraped_at": {"type": "string", "description": "ISO 8601 UTC-6 timestamp"}
+        },
+        "required": ["dof_code", "publication_date", "edition", "title", "source_url", "scraped_at"]
+    },
+    "views": {
+        "overview": {
+            "title": "DOF publications",
+            "transformation": {
+                "fields": ["publication_date", "edition", "agency", "title", "summary", "dof_code", "source_url", "scraped_at"]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "publication_date": {"label": "Date", "format": "text"},
+                    "edition": {"label": "Edition", "format": "text"},
+                    "agency": {"label": "Agency", "format": "text"},
+                    "title": {"label": "Title", "format": "text"},
+                    "summary": {"label": "Summary", "format": "text"},
+                    "dof_code": {"label": "DOF code", "format": "text"},
+                    "source_url": {"label": "Source", "format": "link"},
+                    "scraped_at": {"label": "Scraped at", "format": "text"}
+                }
+            }
+        },
+        "full_text": {
+            "title": "Full text (Markdown)",
+            "transformation": {
+                "fields": ["dof_code", "title", "markdown_content", "source_url"]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "dof_code": {"label": "DOF code", "format": "text"},
+                    "title": {"label": "Title", "format": "text"},
+                    "markdown_content": {"label": "Markdown", "format": "text"},
+                    "source_url": {"label": "Source", "format": "link"}
+                }
+            }
+        }
+    }
+}

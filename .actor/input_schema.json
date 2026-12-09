@@ -1,0 +1,50 @@
+{
+    "title": "Mexico DOF Intelligence Scraper input",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "dateFrom": {
+            "title": "Date from (DOF publication date, YYYY-MM-DD)",
+            "type": "string",
+            "description": "First Diario Oficial de la Federación (DOF, Mexico) publication date to scrape, in YYYY-MM-DD. If empty, today's date in Mexico Central Time (UTC-6, Guadalajara / CDMX) is used. Both the morning (Matutina) and evening (Vespertina) editions are read.",
+            "editor": "datepicker",
+            "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "dateTo": {
+            "title": "Date to (YYYY-MM-DD, optional)",
+            "type": "string",
+            "description": "Last DOF publication date to scrape (inclusive), in YYYY-MM-DD. If empty, only 'dateFrom' is scraped. Max range: 366 days. Weekends and holidays usually have no DOF edition.",
+            "editor": "datepicker",
+            "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "keywords": {
+            "title": "Keywords (title or full text)",
+            "type": "array",
+            "description": "Optional. Keep only DOF publications whose title or full text contains ANY of these words or phrases. Matching ignores accents and case (e.g. 'energia' matches 'Energía'). Examples: 'NOM', '69-B', 'hidrocarburos', 'arancel', 'RFC'. With extractFullText=false only titles are searched.",
+            "editor": "stringList",
+            "default": []
+        },
+        "agencies": {
+            "title": "Agencies / Secretarías (e.g. SHCP, SEMARNAT, ASEA, SENER)",
+            "type": "array",
+            "description": "Optional. Keep only publications issued by these Mexican government agencies (Secretaría or organismo). Accepts acronyms (SHCP, SAT, SEGOB, SEMARNAT, ASEA, SENER, SE, SALUD, SICT, BANXICO, INE, INEGI, IMSS, IMPI, CFE, CNE, PROFECO, SCJN, TFJA...) or any part of the agency name as printed in the DOF index (e.g. 'Hacienda', 'Medio Ambiente'). Accent- and case-insensitive. ASEA notes are matched by name in the title because the DOF lists them under SEMARNAT.",
+            "editor": "stringList",
+            "default": []
+        },
+        "extractFullText": {
+            "title": "Extract full text as Markdown (RAG-ready)",
+            "type": "boolean",
+            "description": "If true, downloads each DOF publication (nota_detalle) and returns its body as clean Markdown (headings, paragraphs and tables) plus a short summary, ready for RAG / LLM context. If false, returns only index metadata (faster, markdown_content and summary are null).",
+            "default": true
+        },
+        "maxDocuments": {
+            "title": "Max documents",
+            "type": "integer",
+            "description": "Maximum number of DOF publications to return (each one is a charged 'dof-document' event). The run also stops cleanly when the user's maximum charge per run is reached.",
+            "default": 50,
+            "minimum": 1,
+            "maximum": 5000
+        }
+    },
+    "required": []
+}

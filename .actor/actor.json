@@ -1,1 +1,16 @@
-
+{
+    "actorSpecification": 1,
+    "name": "mx-dof-intelligence-scraper",
+    "title": "Mexico DOF Scraper - Diario Oficial de la Federación to Markdown (RAG, MCP)",
+    "description": "Scrape Mexico's Diario Oficial de la Federación (DOF): daily morning and evening editions, filter by date range, keywords and agency (SHCP, SAT, SEMARNAT, ASEA, SENER...), and get each publication as clean Markdown ready for RAG and AI agents. Pay per document.",
+    "version": "1.0",
+    "buildTag": "latest",
+    "minMemoryMbytes": 256,
+    "maxMemoryMbytes": 1024,
+    "input": "./input_schema.json",
+    "output": "./output_schema.json",
+    "storages": {
+        "dataset": "./dataset_schema.json"
+    },
+    "dockerfile": "../Dockerfile"
+}

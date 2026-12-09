@@ -1,0 +1,12 @@
+{
+    "actorOutputSchemaVersion": 1,
+    "title": "Mexico DOF publications",
+    "properties": {
+        "results": {
+            "type": "string",
+            "title": "DOF documents (dataset items)",
+            "description": "Flat JSON items, one per Diario Oficial de la Federación publication, with Markdown body.",
+            "template": "{{links.apiDefaultDatasetUrl}}/items"
+        }
+    }
+}
