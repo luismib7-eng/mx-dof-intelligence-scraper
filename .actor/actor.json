@@ -1,8 +1,8 @@
 {
     "actorSpecification": 1,
     "name": "mx-dof-intelligence-scraper",
-    "title": "Mexico DOF Scraper - Diario Oficial de la Federación to Markdown (RAG, MCP)",
-    "description": "Scrape Mexico's Diario Oficial de la Federación (DOF): daily morning and evening editions, filter by date range, keywords and agency (SHCP, SAT, SEMARNAT, ASEA, SENER...), and get each publication as clean Markdown ready for RAG and AI agents. Pay per document.",
+    "title": "DOF Mexico Scraper - Diario Oficial to Markdown",
+    "description": "Scrape the Diario Oficial de la Federación (DOF), Mexico's official gazette. Filter by date, keyword and agency (SHCP, SAT, SEMARNAT, SENER) and get each publication as clean Markdown with source URL. For regulatory monitoring, legal and tax teams, RAG pipelines and AI agents.",
     "version": "1.0",
     "buildTag": "latest",
     "minMemoryMbytes": 256,
