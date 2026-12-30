@@ -35,7 +35,8 @@ class FakeActor:
         self.charged.append((charged_event_name, item["dof_code"]))
         return SimpleNamespace(event_charge_limit_reached=False)
 
-    async def set_status_message(self, msg):
+    async def set_status_message(self, msg, *, is_terminal=None):
+        assert is_terminal, "the Console hides non-terminal messages once the run succeeds"
         self.status = msg
 
     async def fail(self, *, status_message):

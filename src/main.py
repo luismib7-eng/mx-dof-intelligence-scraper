@@ -82,4 +82,7 @@ async def main() -> None:
             return
         if scraper.failed_editions or scraper.failed_notes:
             Actor.log.warning(msg)
-        await Actor.set_status_message(msg)
+        else:
+            Actor.log.info(msg)
+        # Terminal: otherwise the Console replaces it with "Success! Everything went according to plan."
+        await Actor.set_status_message(msg, is_terminal=True)
