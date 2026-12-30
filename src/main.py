@@ -13,6 +13,35 @@ from .scraper import CACHE_STORE_NAME, MAX_RANGE_DAYS, DofScraper, make_client, 
 EVENT_NAME = "dof-document"
 
 
+def _failure_details(scraper: DofScraper) -> str:
+    parts = []
+    if n := len(scraper.failed_editions):
+        shown = ", ".join(scraper.failed_editions[:4]) + (f" and {n - 4} more" if n > 4 else "")
+        parts.append(f"editions not checked: {shown}")
+    if n := len(scraper.failed_notes):
+        parts.append(f"{n} publication(s) could not be read")
+    return "; ".join(parts)
+
+
+def final_status(scraper: DofScraper, pushed: int, limit_hit: bool, period: str) -> tuple[bool, str]:
+    """Return (ok, status message). Zero results are only "no publications" if every page was read."""
+    details = _failure_details(scraper)
+    if details and pushed == 0:
+        return False, (
+            f"DOF site error ({scraper.first_error}): could not confirm what was published for {period} "
+            f"({details}). This does NOT mean there were no publications. No documents were charged. Try again later."
+        )
+    if limit_hit:
+        msg = f"Stopped at charge limit after {pushed} DOF documents."
+    elif pushed == 0:
+        msg = f"No DOF publications matched for {period} (no edition that day or no filter match)."
+    else:
+        msg = f"Done: {pushed} DOF documents ({period})."
+    if details:
+        msg = f"INCOMPLETE, DOF site error ({scraper.first_error}; {details}). {msg} Run again later for the rest."
+    return True, msg
+
+
 async def main() -> None:
     async with Actor:
         try:
@@ -46,10 +75,11 @@ async def main() -> None:
                     if pushed >= cfg.max_documents:
                         break
 
-        if limit_hit:
-            msg = f"Stopped at charge limit after {pushed} DOF documents."
-        elif pushed == 0:
-            msg = f"No DOF publications matched for {start}..{end} (no edition that day or no filter match)."
-        else:
-            msg = f"Done: {pushed} DOF documents ({start}..{end})."
+        ok, msg = final_status(scraper, pushed, limit_hit, f"{start}..{end}")
+        if not ok:
+            Actor.log.error(msg)
+            await Actor.fail(status_message=msg)
+            return
+        if scraper.failed_editions or scraper.failed_notes:
+            Actor.log.warning(msg)
         await Actor.set_status_message(msg)

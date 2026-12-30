@@ -20,7 +20,7 @@ Built for **regulatory monitoring, legal & compliance teams, tax advisors, gover
 | `dof-document` | Each DOF publication saved to the dataset | **$0.01** ($10.00 per 1,000) |
 | `apify-actor-start` | Once per run (synthetic) | Apify default |
 
-Publications removed by your filters are **never charged**. The run stops cleanly when `maxDocuments` or your maximum charge per run is reached.
+Publications removed by your filters are **never charged**, and no document is charged when the DOF site is down (only the platform's start event applies). The run stops cleanly when `maxDocuments` or your maximum charge per run is reached.
 
 ## Input
 
@@ -69,6 +69,7 @@ One item per publication:
 ## Notes and limits
 
 - The DOF normally publishes Monday–Friday; weekends and holidays return no items (and cost nothing). Evening (Vespertina) editions are occasional.
+- **Outages are never reported as "no publications".** If dof.gob.mx does not respond (HTTP 504, timeout) and nothing could be delivered, the run ends as **Failed** with a message that names the editions that were not checked. If only part of the pages failed, you get the publications that were read and a status message that starts with `INCOMPLETE`.
 - If you run it early in the morning, today's edition may not be online yet: pass yesterday's date.
 - Data comes exclusively from the public DOF website. The official legal reference is always the DOF PDF/image edition.
 

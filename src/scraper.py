@@ -39,6 +39,10 @@ CACHE_STORE_NAME = "mx-dof-cache"
 DETAIL_CONCURRENCY = 4
 MAX_RANGE_DAYS = 366
 SUMMARY_MAX_CHARS = 500
+# Circuit breaker: stop calling dof.gob.mx once it is clearly down, so a run ends with a clear
+# message well before its timeout instead of retrying every remaining page.
+MAX_INDEX_FAILURES = 2
+MAX_CONSECUTIVE_FAILURES = 4
 
 NO_DATA_MARKER = "no hay datos para la fecha seleccionada"
 PDF_ONLY_MARKER = "unicamente puede ser visualizado a traves de la edicion"
@@ -156,19 +160,30 @@ _INDEX_XPATH = (
 )
 
 
+class DofPageError(Exception):
+    """dof.gob.mx answered, but not with the page that was asked for."""
+
+
+class DofSiteDownError(Exception):
+    """dof.gob.mx already failed repeatedly in this run, so the page was not requested."""
+
+
 def parse_index(html_text: str, day: date, edition: Edition) -> list[IndexEntry]:
-    """Parse one daily DOF index page. Returns [] when there is no edition for that date."""
+    """Parse one daily DOF index page.
+
+    Returns [] only when the DOF itself says there is no edition for that date. Any other page
+    without the expected header raises, so an outage is never reported as "nothing published".
+    """
     doc = _parse(html_text)
     text = doc.text_content()
     if NO_DATA_MARKER in normalize_text(text):
         return []
     header = _HEADER_RE.search(text)
     if not header:
-        return []
+        raise DofPageError("unexpected page instead of the daily index")
     hd, hm, hy, hed = header.groups()
     if date(int(hy), int(hm), int(hd)) != day or hed.capitalize() != edition.value:
-        log.warning("DOF index mismatch: asked %s %s, page shows %s/%s/%s %s", day, edition.value, hd, hm, hy, hed)
-        return []
+        raise DofPageError(f"asked for {day} {edition.value}, page shows {hy}-{hm}-{hd} {hed}")
 
     entries: list[IndexEntry] = []
     seen: set[str] = set()
@@ -456,6 +471,23 @@ async def fetch_html(client: httpx.AsyncClient, url: str, *, retries: int = 4, b
     raise last_exc
 
 
+def describe_error(exc: Exception) -> str:
+    """Short, user-facing reason for a failed DOF request."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(exc, httpx.TransportError):
+        return "connection error"
+    return str(exc) or type(exc).__name__
+
+
+def _is_outage(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code == 429 or exc.response.status_code >= 500
+    return isinstance(exc, httpx.TransportError)
+
+
 class DofScraper:
     """Fetches indexes and notes, with an optional Key-Value Store cache for immutable past data."""
 
@@ -463,6 +495,30 @@ class DofScraper:
         self.client = client
         self.cache = cache
         self.today = today or today_mx()
+        self.failed_editions: list[str] = []  # e.g. "2026-12-30 Matutina"
+        self.failed_notes: list[str] = []  # dof_code of publications that could not be read
+        self.first_error: str | None = None  # first cause, e.g. "HTTP 504"
+        self._failures_in_a_row = 0
+        self._site_down = False
+
+    async def _fetch(self, url: str, *, is_index: bool = False) -> str:
+        if self._site_down:
+            raise DofSiteDownError("not requested: dof.gob.mx is not responding")
+        try:
+            page = await fetch_html(self.client, url, retries=2 if self._failures_in_a_row else 4)
+        except Exception as exc:
+            if _is_outage(exc):
+                self._failures_in_a_row += 1
+                limit = MAX_INDEX_FAILURES if is_index else MAX_CONSECUTIVE_FAILURES
+                if self._failures_in_a_row >= limit:
+                    self._site_down = True
+            raise
+        self._failures_in_a_row = 0
+        return page
+
+    def _record_error(self, exc: Exception) -> None:
+        if self.first_error is None:
+            self.first_error = describe_error(exc)
 
     async def _cache_get(self, key: str) -> Any:
         if self.cache is None:
@@ -482,11 +538,11 @@ class DofScraper:
             log.debug("cache set %s failed: %s", key, exc)
 
     async def get_index(self, day: date, edition: Edition) -> list[IndexEntry]:
-        key = f"IDX-{day.isoformat()}-{edition.code}"
+        key = f"IDX2-{day.isoformat()}-{edition.code}"
         immutable = day < self.today  # past editions never change; today's VES may still appear
         if immutable and (cached := await self._cache_get(key)) is not None:
             return [IndexEntry.model_validate(e) for e in cached]
-        entries = parse_index(await fetch_html(self.client, build_index_url(day, edition)), day, edition)
+        entries = parse_index(await self._fetch(build_index_url(day, edition), is_index=True), day, edition)
         if immutable:
             await self._cache_set(key, [e.model_dump(mode="json") for e in entries])
         return entries
@@ -495,7 +551,7 @@ class DofScraper:
         key = f"NOTE-{entry.dof_code}"
         if (cached := await self._cache_get(key)) is not None:
             return NoteContent.model_validate(cached)
-        content = parse_note(await fetch_html(self.client, entry.source_url))
+        content = parse_note(await self._fetch(entry.source_url))
         if content.markdown:
             await self._cache_set(key, content.model_dump(mode="json"))
         return content
@@ -516,6 +572,8 @@ class DofScraper:
                     return await self.get_note(entry)
                 except Exception as exc:
                     log.warning("Skipping DOF note %s (%s)", entry.dof_code, exc)
+                    self.failed_notes.append(entry.dof_code)
+                    self._record_error(exc)
                     return None
 
         for day in date_range(start, end):
@@ -524,6 +582,8 @@ class DofScraper:
                     entries = await self.get_index(day, edition)
                 except Exception as exc:
                     log.warning("Could not load DOF index %s %s: %s", day, edition.value, exc)
+                    self.failed_editions.append(f"{day.isoformat()} {edition.value}")
+                    self._record_error(exc)
                     continue
                 candidates = [e for e in entries if matches_agency(e, agency_terms)]
                 if keywords_norm and not cfg.extract_full_text:

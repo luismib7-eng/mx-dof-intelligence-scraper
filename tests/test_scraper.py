@@ -21,6 +21,7 @@ import pytest
 from src.models import ActorInput, Edition, IndexEntry
 from src.scraper import (
     BASE_URL,
+    DofPageError,
     DofScraper,
     build_index_url,
     build_note_url,
@@ -77,8 +78,14 @@ def test_parse_index_no_edition():
 
 def test_parse_index_rejects_wrong_edition_or_date():
     html = fx("index_2026-12-07_VES.html")
-    assert parse_index(html, D07, Edition.MATUTINA) == []
-    assert parse_index(html, D04, Edition.VESPERTINA) == []
+    for day, edition in ((D07, Edition.MATUTINA), (D04, Edition.VESPERTINA)):
+        with pytest.raises(DofPageError):
+            parse_index(html, day, edition)
+
+
+def test_parse_index_rejects_unknown_page():
+    with pytest.raises(DofPageError):
+        parse_index("<html><body>Sitio en mantenimiento</body></html>", D04, Edition.MATUTINA)
 
 
 def test_urls_and_decoding():
@@ -244,13 +251,13 @@ async def test_cache_reuses_past_indexes_and_notes():
     second = await _collect(cfg, calls, cache=store)
     assert [d.dof_code for d in first] == [d.dof_code for d in second] == ["5806643"]
     assert len(calls) == n_first  # everything served from the KV store
-    assert "IDX-2026-12-04-MAT" in store.data and "NOTE-5806643" in store.data
+    assert "IDX2-2026-12-04-MAT" in store.data and "NOTE-5806643" in store.data
 
 
 async def test_today_index_is_not_cached():
     store, calls = DictStore(), []
     await _collect({"dateFrom": "2026-12-04", "extractFullText": False}, calls, cache=store, today=D04)
-    assert not any(k.startswith("IDX-") for k in store.data)
+    assert not any(k.startswith("IDX") for k in store.data)
 
 
 async def test_fetch_retries_with_backoff():
